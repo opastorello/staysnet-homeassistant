@@ -68,6 +68,9 @@
     "error": {
       "cannot_connect": "Não foi possível conectar ao Stays.net.",
       "no_selection": "Selecione pelo menos uma propriedade."
+    },
+    "abort": {
+      "not_loaded": "A integração Stays.net não está carregada. Corrija a configuração antes de alterar as opções."
     }
   },
   "entity": {

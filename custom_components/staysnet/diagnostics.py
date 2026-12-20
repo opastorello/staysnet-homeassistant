@@ -9,9 +9,9 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import StaysConfigEntry
-from .const import CONF_PASSWORD, CONF_USERNAME
+from .const import CONF_PASSWORD, CONF_TOTP_SECRET, CONF_USERNAME
 
-TO_REDACT = {CONF_USERNAME, CONF_PASSWORD}
+TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_TOTP_SECRET}
 
 # Fields of a Stays reservation that may carry the platform's check-in/out times.
 _TIME_KEY = re.compile(r"check|time|hour|arriv|depart|travel|eta", re.IGNORECASE)

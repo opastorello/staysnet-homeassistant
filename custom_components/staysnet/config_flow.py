@@ -100,7 +100,7 @@ def _make_api(
 async def _try_login(api: StaysApi) -> str | None:
     """Log in; return the form error key, or None when it worked."""
     try:
-        await api.async_login()
+        await api.async_login(ignore_pause=True)
     except StaysAuthError as err:
         return _auth_error(err)
     except StaysCaptchaError:
@@ -287,8 +287,13 @@ class StaysOptionsFlow(OptionsFlow):
         entry = self.config_entry
         errors: dict[str, str] = {}
 
+        coordinator = getattr(entry, "runtime_data", None)
+        if coordinator is None:
+            # Options opened while the entry never loaded (failed setup): no API to ask.
+            return self.async_abort(reason="not_loaded")
+
         try:
-            labels, names, codes = await _fetch_apartments(entry.runtime_data.api)
+            labels, names, codes = await _fetch_apartments(coordinator.api)
         except StaysApiError:
             names = dict(entry.options.get(CONF_PROPERTY_NAMES, {}))
             labels = dict(names)

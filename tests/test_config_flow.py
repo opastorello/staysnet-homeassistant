@@ -143,3 +143,10 @@ async def test_options_flow(hass: HomeAssistant, mock_api, config_entry) -> None
     assert config_entry.options[CONF_PROPERTY_CODES]["b" * 24] == "XX01J"
     await hass.async_block_till_done()
     await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+async def test_options_flow_before_load_aborts(hass: HomeAssistant, config_entry) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_loaded"

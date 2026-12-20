@@ -68,6 +68,9 @@
     "error": {
       "cannot_connect": "Could not connect to Stays.net.",
       "no_selection": "Select at least one property."
+    },
+    "abort": {
+      "not_loaded": "Stays.net is not loaded. Fix the configuration before changing the options."
     }
   },
   "entity": {

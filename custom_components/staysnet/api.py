@@ -35,6 +35,8 @@ _TIMEOUT = aiohttp.ClientTimeout(total=30)
 _SESSION_TTL = 20 * 3600  # seconds
 # No new login for a while after a refused CAPTCHA, as in stays-sync.
 _CAPTCHA_PAUSE = 3600  # seconds
+# Shared per account: HA builds a new StaysApi on every setup attempt.
+_captcha_until: dict[str, float] = {}
 _ALTCHA_MAX_ITERATIONS = 50000
 _CAPTCHA_REFUSED = "Stays.net asked for a CAPTCHA and did not accept the answer; login is retried later"
 _HTML_ACCEPT = "text/html,application/xhtml+xml,*/*"
@@ -93,7 +95,6 @@ class StaysApi:
         self._cookie: str | None = None
         self._cookie_at: float | None = None
         self._logins = 0
-        self._captcha_until = 0.0
         self._lock = asyncio.Lock()
 
     # ── auth ────────────────────────────────────────────────
@@ -106,13 +107,13 @@ class StaysApi:
             and time.monotonic() - self._cookie_at < _SESSION_TTL
         )
 
-    async def async_login(self) -> None:
+    async def async_login(self, ignore_pause: bool = False) -> None:
         """Log in and discover system_id, user_id and base URL."""
         async with self._lock:
-            await self._login()
+            await self._login(ignore_pause)
 
-    async def _login(self) -> None:
-        if time.monotonic() < self._captcha_until:
+    async def _login(self, ignore_pause: bool = False) -> None:
+        if not ignore_pause and time.monotonic() < _captcha_until.get(self._username, 0.0):
             raise StaysCaptchaError(_CAPTCHA_REFUSED)
         try:
             try:
@@ -123,7 +124,7 @@ class StaysApi:
         except _TwoFactorRejected as err:
             raise StaysAuthError(TOTP_REJECTED) from err
         except StaysCaptchaError:
-            self._captcha_until = time.monotonic() + _CAPTCHA_PAUSE
+            _captcha_until[self._username] = time.monotonic() + _CAPTCHA_PAUSE
             raise
         except (aiohttp.ClientError, TimeoutError) as err:
             raise StaysApiError(f"Connection error: {err}") from err
@@ -175,6 +176,8 @@ class StaysApi:
             if status != 200 and _wants_captcha(text):
                 raise StaysCaptchaError(_CAPTCHA_REFUSED)
         if status != 200:
+            if "is not valid" in text:
+                raise StaysAuthError("invalid_auth")
             raise StaysApiError(f"Login HTTP {status}")
 
         try:
@@ -500,6 +503,10 @@ async def _sleep(seconds: float) -> None:
 
 
 def _wants_captcha(text: str) -> bool:
+    # Stays also flags a wrong e-mail/password with _b_captcha, but its message says
+    # the credentials are invalid; only the robot check is a real CAPTCHA.
+    if "is not valid" in text:
+        return False
     return "_b_captcha" in text or "not a robot" in text
 
 

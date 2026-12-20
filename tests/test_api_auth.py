@@ -28,6 +28,14 @@ from .test_api import COOKIE, USER_ID, FakeStays
 
 pytestmark = pytest.mark.usefixtures("socket_enabled")
 
+
+@pytest.fixture(autouse=True)
+def _clear_captcha_pause():
+    # The pause is module-level now; each test starts without one.
+    api_module._captcha_until.clear()
+    yield
+    api_module._captcha_until.clear()
+
 SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # RFC 6238 test key ("12345678901234567890")
 T0 = 2_000_000_020.0  # 10 s into a 30 s window, far from the real clock
 CHALLENGE = {
@@ -75,6 +83,7 @@ class SecureStays(FakeStays):
         self.server_ahead = 0.0
         self.denied: set[str] = set()
         self.renew = False
+        self.bad_credentials = False
 
     def app(self) -> web.Application:
         app = super().app()
@@ -110,6 +119,11 @@ class SecureStays(FakeStays):
         if self.captcha:
             altcha = payload.get("altcha")
             self.cookies_seen["retry" if altcha else "first"] = request.headers.get("Cookie", "")
+            if altcha and self.bad_credentials:
+                return web.json_response(
+                    {"message": "Log-in, password or both is not valid", "subject": "Invalid Data", "_b_captcha": 1},
+                    status=422,
+                )
             if not altcha or self.refuse_captcha or not self._altcha_ok(altcha):
                 resp = web.json_response(
                     {"_b_captcha": True, "message": "Please confirm you are not a robot"},
@@ -232,7 +246,10 @@ async def test_refused_captcha_is_not_an_auth_error_and_pauses_login(secure) -> 
         await client.async_get_reservations("a1", "2026-10-01", "2026-11-01")
     assert fake.posts == 2
 
-    await _client(session).async_login()  # a new client (config flow) may try right away
+    await _client(session).async_login(ignore_pause=True)  # the config flow ignores the pause
+    assert fake.posts == 4
+    with pytest.raises(StaysCaptchaError):  # a scheduled setup still respects the pause
+        await _client(session).async_login()
     assert fake.posts == 4
 
 
@@ -243,6 +260,16 @@ async def test_captcha_endpoint_down(secure) -> None:
     with pytest.raises(StaysCaptchaError):
         await _client(session).async_login()
     assert fake.posts == 1
+
+
+async def test_wrong_password_flagged_with_captcha_is_an_auth_error(secure) -> None:
+    fake, session, _ = secure
+    fake.captcha = True
+    fake.bad_credentials = True
+    with pytest.raises(StaysAuthError) as err:
+        await _client(session).async_login()
+    assert not isinstance(err.value, StaysCaptchaError)
+    assert fake.posts == 2  # CAPTCHA solved once; the credential answer ends it
 
 
 # ── 2FA

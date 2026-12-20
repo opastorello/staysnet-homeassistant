@@ -9,14 +9,14 @@ Traz as **reservas** e os **dados do hóspede** do Stays.net para o Home Assista
 [![Abrir no HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=opastorello&repository=staysnet-homeassistant&category=integration)
 [![Adicionar a integração](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=staysnet)
 
-> Usa a API **não oficial** do Stays.net (o mesmo login do painel web). Se o Stays mudar o painel, a integração pode quebrar. O Stays exige troca periódica de senha: quando expirar, o HA abre um fluxo de reautenticação.
+> Usa a API **não oficial** do Stays.net (o mesmo login do painel web). Se o Stays mudar o painel, a integração pode quebrar. O Stays exige troca periódica de senha: quando expirar, o HA abre um fluxo de reautenticação. Contas com verificação em duas etapas (2FA) precisam da chave do autenticador, e o CAPTCHA que o Stays às vezes pede no login é resolvido sozinho.
 
 Requer Home Assistant **2026.10.0** ou superior.
 
 ## Instalação em 3 cliques
 
 1. Clique em **Abrir no HACS** acima → *Baixar* → reinicie o Home Assistant.
-2. Clique em **Adicionar a integração** → entre com o e-mail e a senha do Stays.net → **selecione as propriedades**.
+2. Clique em **Adicionar a integração** → entre com o e-mail e a senha do Stays.net (e a **chave do autenticador**, se a conta usa 2FA) → **selecione as propriedades**.
 3. Importe os blueprints da seção [Automações prontas](#automações-prontas).
 
 (Manual: HACS → ⋮ → *Repositórios personalizados* → `opastorello/staysnet-homeassistant`, categoria *Integração*.)
@@ -119,7 +119,7 @@ actions:
 
 ## Desenvolvimento
 
-Código em `custom_components/staysnet/`. O cliente (`api.py`) é um port para `aiohttp` do `StaysClient` do `stays-sync` (login em 3 passos → cookie `hdbid_sn_<system>`, JSON-RPC `reserve.getCalendarEx` e `reserve.getReserveForCalendar`).
+Código em `custom_components/staysnet/`. O cliente (`api.py`) é um port para `aiohttp` do `StaysClient` do `stays-sync` (login em 3 passos → cookie `hdbid_sn_<system>`, com ALTCHA e 2FA por TOTP quando o Stays pede, JSON-RPC `reserve.getCalendarEx` e `reserve.getReserveForCalendar`).
 
 Testes (rodam contra o Home Assistant real; no Windows use Docker, pois o harness precisa de `fcntl`):
 

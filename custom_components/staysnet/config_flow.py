@@ -31,7 +31,18 @@ from homeassistant.helpers.selector import (
 from homeassistant.util import dt as dt_util
 
 from . import StaysConfigEntry
-from .api import PASSWORD_EXPIRED, StaysApi, StaysApiError, StaysAuthError
+from .api import (
+    PASSWORD_EXPIRED,
+    TOTP_INVALID_SECRET,
+    TOTP_REJECTED,
+    TOTP_REQUIRED,
+    StaysApi,
+    StaysApiError,
+    StaysAuthError,
+    StaysCaptchaError,
+    normalize_totp_secret,
+    totp_secret_valid,
+)
 from .const import (
     CONF_CHECKIN_TIME,
     CONF_CHECKOUT_TIME,
@@ -42,6 +53,7 @@ from .const import (
     CONF_PROPERTY_NAMES,
     CONF_SCAN_INTERVAL,
     CONF_SYSTEM_ID,
+    CONF_TOTP_SECRET,
     CONF_USERNAME,
     DEFAULT_CHECKIN_TIME,
     DEFAULT_CHECKOUT_TIME,
@@ -60,20 +72,42 @@ USER_SCHEMA = vol.Schema(
                 type=TextSelectorType.PASSWORD, autocomplete="current-password"
             )
         ),
+        vol.Optional(CONF_TOTP_SECRET): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
+        ),
     }
 )
 
 
+_AUTH_ERRORS = {PASSWORD_EXPIRED, TOTP_REQUIRED, TOTP_REJECTED, TOTP_INVALID_SECRET}
+
+
 def _auth_error(err: StaysAuthError) -> str:
-    return PASSWORD_EXPIRED if str(err) == PASSWORD_EXPIRED else "invalid_auth"
+    return str(err) if str(err) in _AUTH_ERRORS else "invalid_auth"
 
 
-def _make_api(hass: HomeAssistant, username: str, password: str) -> StaysApi:
+def _make_api(
+    hass: HomeAssistant, username: str, password: str, totp_secret: str = ""
+) -> StaysApi:
     return StaysApi(
         async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar()),
         username,
         password,
+        totp_secret or None,
     )
+
+
+async def _try_login(api: StaysApi) -> str | None:
+    """Log in; return the form error key, or None when it worked."""
+    try:
+        await api.async_login()
+    except StaysAuthError as err:
+        return _auth_error(err)
+    except StaysCaptchaError:
+        return "captcha"
+    except StaysApiError:
+        return "cannot_connect"
+    return None
 
 
 async def _fetch_apartments(
@@ -127,25 +161,31 @@ class StaysConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
+            secret = normalize_totp_secret(user_input.get(CONF_TOTP_SECRET))
             api = _make_api(
-                self.hass, user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
+                self.hass, user_input[CONF_USERNAME], user_input[CONF_PASSWORD], secret
             )
-            try:
-                await api.async_login()
-                self._labels, self._names, self._codes = await _fetch_apartments(api)
-            except StaysAuthError as err:
-                errors["base"] = _auth_error(err)
-            except StaysApiError:
-                errors["base"] = "cannot_connect"
+            if secret and not totp_secret_valid(secret):
+                errors[CONF_TOTP_SECRET] = TOTP_INVALID_SECRET
+            elif error := await _try_login(api):
+                errors["base"] = error
             else:
+                try:
+                    self._labels, self._names, self._codes = await _fetch_apartments(api)
+                except StaysApiError:
+                    errors["base"] = "cannot_connect"
+            if not errors:
                 await self.async_set_unique_id(
                     f"{api.system_id}_{user_input[CONF_USERNAME].lower()}"
                 )
                 self._abort_if_unique_id_configured()
                 self._credentials = {
-                    **user_input,
+                    CONF_USERNAME: user_input[CONF_USERNAME],
+                    CONF_PASSWORD: user_input[CONF_PASSWORD],
                     CONF_SYSTEM_ID: api.system_id or "",
                 }
+                if secret:
+                    self._credentials[CONF_TOTP_SECRET] = secret
                 if not self._labels:
                     return self.async_abort(reason="no_properties")
                 return await self.async_step_properties()
@@ -195,23 +235,26 @@ class StaysConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Stays.net forces periodic password changes: ask for the new one."""
+        """The password changed or expired, or Stays.net now asks for 2FA."""
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            typed = normalize_totp_secret(user_input.get(CONF_TOTP_SECRET))
             api = _make_api(
-                self.hass, entry.data[CONF_USERNAME], user_input[CONF_PASSWORD]
+                self.hass,
+                entry.data[CONF_USERNAME],
+                user_input[CONF_PASSWORD],
+                typed or entry.data.get(CONF_TOTP_SECRET, ""),
             )
-            try:
-                await api.async_login()
-            except StaysAuthError as err:
-                errors["base"] = _auth_error(err)
-            except StaysApiError:
-                errors["base"] = "cannot_connect"
+            if typed and not totp_secret_valid(typed):
+                errors[CONF_TOTP_SECRET] = TOTP_INVALID_SECRET
+            elif error := await _try_login(api):
+                errors["base"] = error
             else:
-                return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD]}
-                )
+                updates = {CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                if typed:
+                    updates[CONF_TOTP_SECRET] = typed
+                return self.async_update_reload_and_abort(entry, data_updates=updates)
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -219,7 +262,10 @@ class StaysConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_PASSWORD): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                    )
+                    ),
+                    vol.Optional(CONF_TOTP_SECRET): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
                 }
             ),
             description_placeholders={"username": entry.data[CONF_USERNAME]},

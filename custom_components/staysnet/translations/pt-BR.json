@@ -3,10 +3,14 @@
     "step": {
       "user": {
         "title": "Conectar ao Stays.net",
-        "description": "Use o mesmo e-mail e senha que você usa para entrar no Stays.net.",
+        "description": "Use o mesmo e-mail e senha que você usa para entrar no Stays.net. Se a conta tem verificação em duas etapas (2FA), informe também a chave do autenticador.",
         "data": {
           "username": "E-mail",
-          "password": "Senha"
+          "password": "Senha",
+          "totp_secret": "Chave do autenticador (2FA)"
+        },
+        "data_description": {
+          "totp_secret": "Só para contas com verificação em duas etapas: a chave secreta do app autenticador (o texto por trás do QR code), não o código de 6 dígitos."
         }
       },
       "properties": {
@@ -18,9 +22,13 @@
       },
       "reauth_confirm": {
         "title": "Autenticar novamente",
-        "description": "O Stays.net recusou a senha salva para {username} (ela pode ter expirado). Informe a nova senha.",
+        "description": "O Stays.net recusou o acesso salvo de {username}: a senha pode ter mudado ou expirado, ou a conta passou a pedir verificação em duas etapas (2FA). Informe a senha atual e, se a conta usa 2FA, a chave do autenticador.",
         "data": {
-          "password": "Senha"
+          "password": "Senha",
+          "totp_secret": "Chave do autenticador (2FA)"
+        },
+        "data_description": {
+          "totp_secret": "Deixe em branco para manter a chave já salva."
         }
       }
     },
@@ -28,7 +36,11 @@
       "invalid_auth": "E-mail ou senha inválidos (ou a senha expirou e precisa ser trocada no Stays.net).",
       "cannot_connect": "Não foi possível conectar ao Stays.net.",
       "no_selection": "Selecione pelo menos uma propriedade.",
-      "password_expired": "Sua senha do Stays.net expirou. Troque no Stays.net e informe a nova."
+      "password_expired": "Sua senha do Stays.net expirou. Troque no Stays.net e informe a nova.",
+      "totp_required": "Esta conta pede verificação em duas etapas (2FA). Informe a chave do autenticador.",
+      "totp_rejected": "O Stays.net recusou o código do autenticador. Confira se a chave é a do app cadastrado no Stays.net e se o relógio deste sistema está certo.",
+      "totp_invalid_secret": "Esta não é uma chave de autenticador válida. Use a chave secreta (letras A-Z e dígitos 2-7), não o código de 6 dígitos.",
+      "captcha": "O Stays.net pediu um CAPTCHA e não aceitou a resposta. Aguarde um pouco e tente de novo."
     },
     "abort": {
       "already_configured": "Esta conta Stays.net já está configurada.",

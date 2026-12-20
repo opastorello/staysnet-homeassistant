@@ -3,10 +3,14 @@
     "step": {
       "user": {
         "title": "Connect to Stays.net",
-        "description": "Use the same e-mail and password you use to sign in to Stays.net.",
+        "description": "Use the same e-mail and password you use to sign in to Stays.net. If the account has two-step verification (2FA), also enter the authenticator key.",
         "data": {
           "username": "E-mail",
-          "password": "Password"
+          "password": "Password",
+          "totp_secret": "Authenticator key (2FA)"
+        },
+        "data_description": {
+          "totp_secret": "Only for accounts with two-step verification: the secret key of the authenticator app (the text behind the QR code), not the 6-digit code."
         }
       },
       "properties": {
@@ -18,9 +22,13 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate",
-        "description": "Stays.net rejected the stored password for {username} (it may have expired). Enter the new password.",
+        "description": "Stays.net refused the stored sign-in for {username}: the password may have changed or expired, or the account now asks for two-step verification (2FA). Enter the current password and, if the account uses 2FA, the authenticator key.",
         "data": {
-          "password": "Password"
+          "password": "Password",
+          "totp_secret": "Authenticator key (2FA)"
+        },
+        "data_description": {
+          "totp_secret": "Leave empty to keep the key already stored."
         }
       }
     },
@@ -28,7 +36,11 @@
       "invalid_auth": "Invalid e-mail or password (or the password expired and must be changed on Stays.net).",
       "cannot_connect": "Could not connect to Stays.net.",
       "no_selection": "Select at least one property.",
-      "password_expired": "Your Stays.net password has expired. Change it on Stays.net, then enter the new one."
+      "password_expired": "Your Stays.net password has expired. Change it on Stays.net, then enter the new one.",
+      "totp_required": "This account asks for two-step verification (2FA). Enter the authenticator key.",
+      "totp_rejected": "Stays.net refused the authenticator code. Check that the key belongs to the app registered on Stays.net and that this system's clock is right.",
+      "totp_invalid_secret": "This is not a valid authenticator key. Use the secret key (letters A-Z and digits 2-7), not the 6-digit code.",
+      "captcha": "Stays.net asked for a CAPTCHA and did not accept the answer. Wait a while and try again."
     },
     "abort": {
       "already_configured": "This Stays.net account is already configured.",
